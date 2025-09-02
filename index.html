@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ritual Harian & Mingguan – Offline</title>
+  <meta name="description" content="Aplikasi web offline untuk mengisi Ritual Harian dan Refleksi Mingguan. Semua data tersimpan lokal, bisa ekspor PDF/JSON, dan tanda tangan digital.">
+  <style>
+    :root{
+      --bg:#f9fafb;
+      --card:#ffffff;
+      --ink:#0f172a;
+      --muted:#64748b;
+      --accent:#2563eb;
+      --border:#e5e7eb;
+      --ok:#16a34a;
+      --warn:#dc2626;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji";
+      color:var(--ink);
+      background:var(--bg);
+    }
+    header{
+      position:sticky;top:0;z-index:5;
+      background:linear-gradient(180deg,#fff,rgba(255,255,255,.96));
+      border-bottom:1px solid var(--border);
+      padding:12px 16px;
+      display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap
+    }
+    header h1{font-size:18px;margin:0}
+    header .meta{font-size:12px;color:var(--muted)}
+    main{max-width:980px;margin:16px auto;padding:0 12px 64px}
+    .toolbar{
+      display:flex;flex-wrap:wrap;gap:8px;
+      align-items:center
+    }
+    button,.btn{
+      background:var(--card);
+      border:1px solid var(--border);
+      color:var(--ink);
+      padding:10px 14px;
+      border-radius:10px;
+      cursor:pointer;
+      font-weight:600;
+    }
+    button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+    button.good{background:var(--ok);color:#fff;border-color:var(--ok)}
+    button.warn{background:var(--warn);color:#fff;border-color:var(--warn)}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .card{
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:14px;
+      padding:16px;
+      margin:16px 0;
+      box-shadow:0 1px 0 rgba(0,0,0,.03);
+    }
+    .card h2{margin:0 0 8px 0;font-size:18px}
+    .grid{display:grid;gap:12px}
+    .grid.two{grid-template-columns:1fr 1fr}
+    .grid.three{grid-template-columns:repeat(3,1fr)}
+    @media(max-width:860px){.grid.two,.grid.three{grid-template-columns:1fr}}
+    label{display:block;font-weight:600;margin:8px 0 6px}
+    input[type="date"],input[type="text"],textarea,select{
+      width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;background:#fff
+    }
+    textarea{min-height:120px;resize:vertical}
+    .muted{color:var(--muted);font-size:12px}
+    .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .status{
+      font-size:12px;color:var(--muted);
+      display:flex;align-items:center;gap:8px
+    }
+    .dot{width:8px;height:8px;border-radius:50%;;background:var(--muted);display:inline-block}
+    .dot.ok{background:var(--ok)}
+    .dot.warn{background:var(--warn)}
+    canvas.signature{
+      width:100%;height:180px;border:1px dashed var(--border);border-radius:10px;background:#fff;touch-action: none;
+    }
+    .sig-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+    footer{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(0deg,#fff,rgba(255,255,255,.96));border-top:1px solid var(--border);padding:10px 12px}
+    footer .wrap{max-width:980px;margin:0 auto;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;background:#eef2ff;border:1px solid #c7d2fe;padding:2px 6px;border-radius:6px;font-size:12px}
+    .sep{height:1px;background:var(--border);margin:12px 0}
+    /* Print */
+    @media print{
+      header,footer{display:none !important}
+      body{background:#fff}
+      .card{break-inside:avoid}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Ritual Harian & Refleksi Mingguan</h1>
+      <div class="meta">Offline, autosave lokal, ekspor PDF dan JSON</div>
+    </div>
+    <div class="status"><span id="saveDot" class="dot"></span><span id="saveTxt">Belum tersimpan</span></div>
+  </header>
+
+  <main>
+    <section class="card" id="sectionDaily">
+      <h2>Ritual Harian – Kepala Tetap Aman</h2>
+      <div class="grid two">
+        <div>
+          <label for="dateDaily">Tanggal</label>
+          <input type="date" id="dateDaily">
+        </div>
+        <div>
+          <label for="name">Nama</label>
+          <input type="text" id="name" placeholder="Nama pengisi">
+        </div>
+      </div>
+      <div class="sep"></div>
+
+      <div class="card" style="margin:0">
+        <h2>Morning Reset</h2>
+        <label for="affirmation">Afirmasi pagi ini</label>
+        <textarea id="affirmation" placeholder="Tulis 1 kalimat"></textarea>
+      </div>
+
+      <div class="sep"></div>
+
+      <div class="card" style="margin:0">
+        <h2>Luapan Realistis Malam</h2>
+        <label for="tired">Yang bikin capek hari ini</label>
+        <textarea id="tired" placeholder="Contoh: antrian panjang, revisi berulang"></textarea>
+
+        <label for="resilience">Yang bikin gue kuat bertahan</label>
+        <textarea id="resilience" placeholder="Contoh: komitmen, dukungan anak, iman"></textarea>
+
+        <label for="pending">Hal yang belum selesai tapi bisa ditunda</label>
+        <textarea id="pending" placeholder="Tulis daftar singkat"></textarea>
+
+        <label>Tanda Tangan Harian</label>
+        <canvas id="sigDaily" class="signature"></canvas>
+        <div class="sig-actions">
+          <button id="undoDaily">Undo coretan</button>
+          <button id="clearDaily" class="warn">Bersihkan TTD</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="sectionWeekly">
+      <h2>Refleksi Mingguan – Evaluasi Diri</h2>
+      <div class="grid two">
+        <div>
+          <label for="weekDate">Pilih tanggal dalam minggu ini</label>
+          <input type="date" id="weekDate">
+        </div>
+        <div>
+          <label for="focus">Fokus minggu</label>
+          <input type="text" id="focus" placeholder="Tema atau prioritas minggu">
+        </div>
+      </div>
+      <div class="sep"></div>
+
+      <label for="proud">Apa yang paling bikin gue bangga minggu ini</label>
+      <textarea id="proud"></textarea>
+
+      <label for="giveup">Satu momen atau pikiran yang bikin gue hampir nyerah</label>
+      <textarea id="giveup"></textarea>
+
+      <label for="oneThing">Kalau minggu depan gue cuma bisa fokus ke 1 hal, apa yang paling penting</label>
+      <textarea id="oneThing"></textarea>
+
+      <label for="uncontrol">Apa yang sebenarnya di luar kontrol gue tapi sering gue pikirin</label>
+      <textarea id="uncontrol"></textarea>
+
+      <label for="humane">Satu hal kecil yang bisa gue lakuin biar minggu depan lebih manusiawi</label>
+      <textarea id="humane"></textarea>
+
+      <label>Tanda Tangan Mingguan</label>
+      <canvas id="sigWeekly" class="signature"></canvas>
+      <div class="sig-actions">
+        <button id="undoWeekly">Undo coretan</button>
+        <button id="clearWeekly" class="warn">Bersihkan TTD</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Bantuan singkat</h2>
+      <ul>
+        <li>Autosave aktif saat Anda mengetik</li>
+        <li>Klik Ekspor PDF untuk cetak atau simpan ke PDF</li>
+        <li>Ekspor JSON untuk backup, Impor JSON untuk memulihkan</li>
+        <li>Data aman di perangkat, tanpa internet</li>
+      </ul>
+      <div class="muted">Shortcut: <span class="kbd">Ctrl/Cmd + S</span> simpan JSON, <span class="kbd">Ctrl/Cmd + P</span> ekspor PDF</div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <div class="toolbar">
+        <button id="exportPdf" class="primary">Ekspor PDF</button>
+        <button id="exportJson" class="good">Ekspor JSON</button>
+        <input type="file" id="importFile" accept="application/json" hidden>
+        <button id="importJson">Impor JSON</button>
+        <button id="clearAll" class="warn">Hapus Semua Data</button>
+      </div>
+      <div class="muted">Ritual Offline v1.0</div>
+    </div>
+  </footer>
+
+  <script>
+    // ---------- Util ----------
+    const $ = s => document.querySelector(s)
+    const $$ = s => Array.from(document.querySelectorAll(s))
+    const fmtDate = d => {
+      const x = new Date(d); const m = String(x.getMonth()+1).padStart(2,'0'); const day = String(x.getDate()).padStart(2,'0')
+      return x.getFullYear()+'-'+m+'-'+day
+    }
+    const mondayKey = d => {
+      const x = new Date(d)
+      const day = x.getDay() // 0..6
+      const diff = (day+6)%7
+      x.setDate(x.getDate()-diff)
+      return fmtDate(x)
+    }
+    const state = { daily:{}, weekly:{}, profile:{} }
+    const KEY = 'ritual_bobby_v1'
+
+    const statusDot = $('#saveDot'), statusTxt = $('#saveTxt')
+    let dirty = false, saveTimer
+
+    function markSaved(ok=true, msg='Tersimpan lokal'){
+      statusDot.classList.remove('warn','ok')
+      statusDot.classList.add(ok?'ok':'warn')
+      statusTxt.textContent = msg
+    }
+    function markDirty(){
+      dirty = true
+      statusDot.classList.remove('ok','warn')
+      statusTxt.textContent = 'Menyimpan...'
+      clearTimeout(saveTimer)
+      saveTimer = setTimeout(commit, 300)
+    }
+    function commit(){
+      try{
+        localStorage.setItem(KEY, JSON.stringify(state))
+        dirty = false
+        markSaved(true)
+      }catch(e){
+        console.error(e)
+        markSaved(false,'Gagal simpan. Kurangi isi atau bersihkan storage')
+      }
+    }
+    function load(){
+      const raw = localStorage.getItem(KEY)
+      if(!raw){ markSaved(false,'Belum ada data'); return }
+      try{
+        const data = JSON.parse(raw)
+        if(typeof data==='object'){
+          if(data.daily) state.daily = data.daily
+          if(data.weekly) state.weekly = data.weekly
+          if(data.profile) state.profile = data.profile
+        }
+        markSaved(true,'Data dimuat')
+      }catch(e){
+        console.error(e); markSaved(false,'Gagal muat data')
+      }
+    }
+
+    // ---------- Bind Daily ----------
+    const dateDaily = $('#dateDaily')
+    const fieldsDaily = {
+      name: $('#name'),
+      affirmation: $('#affirmation'),
+      tired: $('#tired'),
+      resilience: $('#resilience'),
+      pending: $('#pending')
+    }
+
+    function fillDaily(key){
+      const d = state.daily[key] || {}
+      Object.entries(fieldsDaily).forEach(([k,el])=> el.value = d[k] || '')
+      sigDailyLoad(key)
+    }
+    function pullDaily(key){
+      state.daily[key] = state.daily[key] || {}
+      Object.entries(fieldsDaily).forEach(([k,el])=> state.daily[key][k] = el.value)
+    }
+
+    // ---------- Bind Weekly ----------
+    const weekDate = $('#weekDate')
+    const fieldsWeekly = {
+      focus: $('#focus'),
+      proud: $('#proud'),
+      giveup: $('#giveup'),
+      oneThing: $('#oneThing'),
+      uncontrol: $('#uncontrol'),
+      humane: $('#humane')
+    }
+    function fillWeekly(key){
+      const d = state.weekly[key] || {}
+      Object.entries(fieldsWeekly).forEach(([k,el])=> el.value = d[k] || '')
+      sigWeeklyLoad(key)
+    }
+    function pullWeekly(key){
+      state.weekly[key] = state.weekly[key] || {}
+      Object.entries(fieldsWeekly).forEach(([k,el])=> state.weekly[key][k] = el.value)
+    }
+
+    // ---------- Signature Pads ----------
+    function SignaturePad(canvas){
+      const ctx = canvas.getContext('2d')
+      ctx.lineWidth = 2
+      ctx.lineCap = 'round'
+      let drawing = false, points = [], history = []
+      const getPos = e => {
+        const r = canvas.getBoundingClientRect()
+        const t = e.touches ? e.touches[0] : e
+        return { x: t.clientX - r.left, y: t.clientY - r.top }
+      }
+      const start = e => { drawing = true; points = [getPos(e)] }
+      const move = e => {
+        if(!drawing) return
+        const p = getPos(e)
+        const a = points[points.length-1]
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(p.x, p.y)
+        ctx.stroke()
+        points.push(p)
+      }
+      const end = () => {
+        if(!drawing) return
+        drawing = false
+        history.push(canvas.toDataURL())
+        markDirty()
+      }
+      canvas.addEventListener('mousedown', start)
+      canvas.addEventListener('mousemove', move)
+      window.addEventListener('mouseup', end)
+      canvas.addEventListener('touchstart', e=>{e.preventDefault();start(e)})
+      canvas.addEventListener('touchmove', e=>{e.preventDefault();move(e)})
+      canvas.addEventListener('touchend', e=>{e.preventDefault();end(e)})
+      return {
+        clear(){ ctx.clearRect(0,0,canvas.width,canvas.height); history.push(canvas.toDataURL()); markDirty() },
+        undo(){
+          if(history.length<2) { this.clear(); return }
+          history.pop()
+          const img = new Image()
+          img.onload = ()=>{ ctx.clearRect(0,0,canvas.width,canvas.height); ctx.drawImage(img,0,0,canvas.width,canvas.height) }
+          img.src = history[history.length-1]
+          markDirty()
+        },
+        load(dataURL){
+          const img = new Image()
+          img.onload = ()=>{ ctx.clearRect(0,0,canvas.width,canvas.height); ctx.drawImage(img,0,0,canvas.width,canvas.height); history=[dataURL] }
+          if(dataURL) img.src = dataURL
+          else { ctx.clearRect(0,0,canvas.width,canvas.height); history=[] }
+        },
+        data(){ return canvas.toDataURL() },
+        resize(){
+          const data = canvas.toDataURL()
+          const w = canvas.clientWidth, h = canvas.clientHeight
+          const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h
+          const img = new Image()
+          img.onload = ()=>{ 
+            const tctx = tmp.getContext('2d')
+            tctx.drawImage(img,0,0,w,h)
+            canvas.width = w; canvas.height = h
+            ctx.drawImage(tmp,0,0,w,h)
+          }
+          img.src = data
+        }
+      }
+    }
+
+    const padDaily = SignaturePad($('#sigDaily'))
+    const padWeekly = SignaturePad($('#sigWeekly'))
+
+    function sigDailySave(key){
+      state.daily[key] = state.daily[key] || {}
+      state.daily[key].sig = padDaily.data()
+    }
+    function sigDailyLoad(key){
+      const sig = state.daily[key]?.sig || ''
+      padDaily.load(sig)
+    }
+    function sigWeeklySave(key){
+      state.weekly[key] = state.weekly[key] || {}
+      state.weekly[key].sig = padWeekly.data()
+    }
+    function sigWeeklyLoad(key){
+      const sig = state.weekly[key]?.sig || ''
+      padWeekly.load(sig)
+    }
+
+    // ---------- Events ----------
+    function bindChangeSave(el, pull){
+      el.addEventListener('input', ()=>{ pull(); markDirty() })
+      el.addEventListener('change', ()=>{ pull(); markDirty() })
+    }
+
+    // Daily date init and change
+    dateDaily.addEventListener('change', ()=>{
+      const k = fmtDate(dateDaily.value || new Date())
+      pullDaily(k)
+      sigDailySave(k)
+      commit()
+      fillDaily(k)
+    })
+
+    // Weekly date init and change
+    weekDate.addEventListener('change', ()=>{
+      const k = mondayKey(weekDate.value || new Date())
+      pullWeekly(k)
+      sigWeeklySave(k)
+      commit()
+      fillWeekly(k)
+    })
+
+    // Field bindings
+    Object.values(fieldsDaily).forEach(el=> bindChangeSave(el, ()=> pullDaily(fmtDate(dateDaily.value || new Date())) ))
+    Object.values(fieldsWeekly).forEach(el=> bindChangeSave(el, ()=> pullWeekly(mondayKey(weekDate.value || new Date())) ))
+
+    // Signature buttons
+    $('#clearDaily').addEventListener('click', ()=>{ padDaily.clear(); sigDailySave(fmtDate(dateDaily.value || new Date())); commit() })
+    $('#undoDaily').addEventListener('click', ()=>{ padDaily.undo(); sigDailySave(fmtDate(dateDaily.value || new Date())); commit() })
+    $('#clearWeekly').addEventListener('click', ()=>{ padWeekly.clear(); sigWeeklySave(mondayKey(weekDate.value || new Date())); commit() })
+    $('#undoWeekly').addEventListener('click', ()=>{ padWeekly.undo(); sigWeeklySave(mondayKey(weekDate.value || new Date())); commit() })
+
+    // Export PDF
+    $('#exportPdf').addEventListener('click', ()=> window.print())
+
+    // Export JSON
+    function download(name, text){
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([text], {type:'application/json'}))
+      a.download = name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(a.href)
+    }
+    $('#exportJson').addEventListener('click', ()=>{
+      // save signatures first
+      sigDailySave(fmtDate(dateDaily.value || new Date()))
+      sigWeeklySave(mondayKey(weekDate.value || new Date()))
+      commit()
+      const now = new Date()
+      const name = `Ritual_Bobby_backup_${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}.json`
+      download(name, JSON.stringify(state, null, 2))
+    })
+
+    // Import JSON
+    $('#importJson').addEventListener('click', ()=> $('#importFile').click())
+    $('#importFile').addEventListener('change', e=>{
+      const file = e.target.files[0]
+      if(!file) return
+      const reader = new FileReader()
+      reader.onload = ev => {
+        try{
+          const data = JSON.parse(ev.target.result)
+          if(data.daily) state.daily = data.daily
+          if(data.weekly) state.weekly = data.weekly
+          if(data.profile) state.profile = data.profile
+          commit()
+          // Refresh current UI
+          fillDaily(fmtDate(dateDaily.value || new Date()))
+          fillWeekly(mondayKey(weekDate.value || new Date()))
+          alert('Data berhasil diimpor')
+        }catch(err){
+          alert('Berkas tidak valid')
+        }
+      }
+      reader.readAsText(file)
+      e.target.value = ''
+    })
+
+    // Clear all
+    $('#clearAll').addEventListener('click', ()=>{
+      if(confirm('Hapus semua data lokal? Tindakan ini tidak bisa dibatalkan.')){
+        localStorage.removeItem(KEY)
+        state.daily = {}; state.weekly = {}; state.profile = {}
+        fillDaily(fmtDate(new Date()))
+        fillWeekly(mondayKey(new Date()))
+        markSaved(false,'Data dihapus')
+      }
+    })
+
+    // Hotkeys
+    window.addEventListener('keydown', e=>{
+      if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='s'){
+        e.preventDefault()
+        document.getElementById('exportJson').click()
+      }
+    })
+
+    // Init
+    function init(){
+      load()
+      const today = fmtDate(new Date())
+      dateDaily.value = today
+      weekDate.value = today
+      fillDaily(today)
+      fillWeekly(mondayKey(today))
+      // resize signatures on first paint and on resize
+      const resizePads = ()=>{ padDaily.resize(); padWeekly.resize() }
+      requestAnimationFrame(resizePads)
+      window.addEventListener('resize', ()=>{ clearTimeout(saveTimer); saveTimer=setTimeout(resizePads,200) })
+    }
+    init()
+  </script>
+</body>
+</html>
